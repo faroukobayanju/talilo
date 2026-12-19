@@ -13,4 +13,15 @@
     <string name="status_microphone_unavailable">Microphone unavailable. Turn on microphone access and close any app using the microphone, then try again.</string>
     <string name="status_microphone_permission">Allow microphone access in app settings, then try again.</string>
     <string name="status_notification_permission">Enable notifications in settings to use Stop from another app.</string>
+    <string name="ledger_preview">Ledger preview</string>
+    <string name="demo_accounts">Demo accounts</string>
+    <string name="preview_payment_question">Did %1$s arrive?</string>
+    <string name="preview_total_question">How much came in today?</string>
+    <string name="payment_found">Payment found</string>
+    <string name="payment_ambiguous">Which payment do you mean?</string>
+    <string name="payment_not_found">No matching payment</string>
+    <string name="payment_account_and_time">%1$s · %2$s</string>
+    <string name="daily_receipts">Today’s receipts</string>
+    <string name="receipts_lagos_date">%1$s · Lagos time</string>
+    <string name="naira_amount">₦%1$s</string>
 </resources>

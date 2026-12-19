@@ -77,7 +77,7 @@ internal fun LedgerPreview() {
 }
 
 @Composable
-private fun LedgerResultContent(result: LedgerResult) {
+internal fun LedgerResultContent(result: LedgerResult) {
     val locale = LocalConfiguration.current.locales[0]
     when (result) {
         is LedgerResult.PaymentFound -> {

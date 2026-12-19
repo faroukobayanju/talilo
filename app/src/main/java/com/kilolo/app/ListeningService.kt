@@ -26,13 +26,14 @@ internal enum class ListeningState {
 
 class ListeningService : Service() {
     private var capture: MicrophoneCapture? = null
+    private var voiceSession: VoiceSession? = null
     private var destroyed = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> startCapture()
+            ACTION_START, ACTION_ENROLL -> startCapture(enrolling = intent.action == ACTION_ENROLL)
             ACTION_STOP -> stopCapture()
             else -> stopSelf()
         }
@@ -41,6 +42,8 @@ class ListeningService : Service() {
 
     override fun onDestroy() {
         destroyed = true
+        voiceSession?.close()
+        voiceSession = null
         capture?.let {
             currentState.value = ListeningState.STOPPING
             it.stop()
@@ -48,7 +51,7 @@ class ListeningService : Service() {
         super.onDestroy()
     }
 
-    private fun startCapture() {
+    private fun startCapture(enrolling: Boolean) {
         if (capture != null) return
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
@@ -80,13 +83,15 @@ class ListeningService : Service() {
             return
         }
 
+        val voice = VoiceSession(this, enrolling, currentVoiceStatus, currentVoiceAnswer, ::stopCapture)
+        voiceSession = voice
         val session = MicrophoneCapture(
             mainExecutor = mainExecutor,
-            // Connect the wake detector to these frames once its provider is selected.
-            onSamples = { _, _ -> },
+            onSamples = voice::samples,
             onStarted = {
                 if (capture != null && currentState.value == ListeningState.STARTING) {
                     currentState.value = ListeningState.LISTENING
+                    voice.start()
                 }
             },
             onFinished = { microphoneUnavailable ->
@@ -116,10 +121,14 @@ class ListeningService : Service() {
         }
 
         currentState.value = ListeningState.STOPPING
+        voiceSession?.close()
+        voiceSession = null
         session.stop()
     }
 
     private fun finishSession(state: ListeningState) {
+        voiceSession?.close()
+        voiceSession = null
         capture = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -158,12 +167,19 @@ class ListeningService : Service() {
     internal companion object {
         private const val TAG = "ListeningService"
         private const val ACTION_START = "com.kilolo.app.action.START_LISTENING"
+        private const val ACTION_ENROLL = "com.kilolo.app.action.ENROLL_VOICE"
         private const val ACTION_STOP = "com.kilolo.app.action.STOP_LISTENING"
         private const val CHANNEL_ID = "microphone_sessions"
         private const val NOTIFICATION_ID = 1
 
         private val currentState = MutableStateFlow(ListeningState.OFF)
         val state = currentState.asStateFlow()
+        private val currentVoiceStatus = MutableStateFlow(
+            VoiceStatus(if (BuildConfig.DEBUG) VoicePhase.OFF else VoicePhase.DISABLED)
+        )
+        val voiceStatus = currentVoiceStatus.asStateFlow()
+        private val currentVoiceAnswer = MutableStateFlow<VoiceAnswer?>(null)
+        val voiceAnswer = currentVoiceAnswer.asStateFlow()
 
         fun notificationsEnabled(context: Context): Boolean {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return false
@@ -178,7 +194,7 @@ class ListeningService : Service() {
                 enabledChannel.importance != NotificationManager.IMPORTANCE_NONE
         }
 
-        fun start(context: Context) {
+        fun start(context: Context, enrolling: Boolean) {
             if (currentState.value == ListeningState.STARTING ||
                 currentState.value == ListeningState.LISTENING ||
                 currentState.value == ListeningState.STOPPING
@@ -188,7 +204,9 @@ class ListeningService : Service() {
             try {
                 ContextCompat.startForegroundService(
                     context,
-                    Intent(context, ListeningService::class.java).setAction(ACTION_START)
+                    Intent(context, ListeningService::class.java).setAction(
+                        if (enrolling) ACTION_ENROLL else ACTION_START
+                    )
                 )
             } catch (failure: SecurityException) {
                 Log.w(TAG, "Start rejected for the microphone foreground service", failure)

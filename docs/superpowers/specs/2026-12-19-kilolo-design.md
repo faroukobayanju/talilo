@@ -1,6 +1,6 @@
-# Kilolo hackathon design
+# Talilo hackathon design
 
-Kilolo lets a trader who receives bank transfers check a payment and hear the day's incoming total in Yoruba. The demo is for Zura Hack's AI and agents track, with 34 hours available at scoping and design as the priority.
+Talilo lets a trader who receives bank transfers check a payment and hear the day's incoming total in Yoruba. The demo is for Zura Hack's AI and agents track, with 34 hours available at scoping and design as the priority.
 
 ## Approach
 
@@ -8,9 +8,9 @@ The approved demo combines payment lookup and daily receipts. Payment lookup ope
 
 ## Experience
 
-The trader grants microphone access and activates listening once. While another app is open, they say “Kilolo,” hear a cue, and ask in Yoruba. A visible notification offers a stop control. With one matching payment, Kilolo reads back the amount, account, and time. With multiple matches, it asks the trader to disambiguate before reporting a payment. With no matches, it says it found no matching payment in the demo accounts.
+The trader grants microphone access, enrolls the wake word once, and activates listening. While another app is open, they say “Talilo,” hear a cue, and ask in Yoruba. A visible notification offers a stop control. With one matching payment, Talilo reads back the amount, account, and time. With multiple matches, it asks the trader to disambiguate before reporting a payment. With no matches, it says it found no matching payment in the demo accounts.
 
-On request, Kilolo computes and reads today's incoming total across the two accounts. Both flows show the same amounts that the assistant speaks. An unclear amount or failed capture prompts a retry. Demo accounts are visibly labeled. Live bank connections, outbound transfers, savings, and automatic startup after reboot are outside the hackathon scope.
+On request, Talilo computes and reads the incoming total across both accounts for the fixed demo day. Both flows show the same amounts that the assistant speaks. An unclear amount or failed capture prompts a retry. Demo accounts are visibly labeled. Live bank connections, outbound transfers, savings, and automatic startup after reboot are outside the hackathon scope.
 
 ## Acceptance
 

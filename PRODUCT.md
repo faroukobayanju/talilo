@@ -16,7 +16,7 @@ After activating listening, a trader can say the assistant's name while another 
 
 ## Capabilities and Constraints
 
-The hackathon demo uses two labeled demo accounts. A visible Android notification shows when listening is active and offers a stop control. Talilo is the proposed name and wake word. Background listening and spoken naira amounts require testing on an Android phone.
+The hackathon demo uses two labeled demo accounts. A visible Android notification shows when listening is active and offers a stop control. Talilo is the name and wake word. Background listening and spoken naira amounts require testing on an Android phone.
 
 ## Accessibility & Inclusion
 

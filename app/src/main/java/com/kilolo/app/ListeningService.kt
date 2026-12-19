@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -58,12 +59,17 @@ class ListeningService : Service() {
         }
 
         try {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                notification(),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
+            val sessionNotification = notification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    sessionNotification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, sessionNotification)
+            }
         } catch (failure: SecurityException) {
             Log.w(TAG, "Microphone foreground service permission unavailable", failure)
             finishSession(ListeningState.START_FAILED)
@@ -141,6 +147,7 @@ class ListeningService : Service() {
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.microphone_notification))
             .setContentIntent(openApp)
+            .setDeleteIntent(stopListening)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)

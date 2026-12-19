@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 256" width="650" height="256" role="img" aria-labelledby="title">
+  <title id="title">Talilo horizontal logo</title>
+  <path fill="#126A54" d="M184 66a88 88 0 1 0 0 124l-23-23a56 56 0 1 1 0-78zM178 112h32a16 16 0 0 1 0 32h-32z"/>
+  <path fill="#142B28" fill-rule="evenodd" d="M254 81h83v17h-32v77h-19V98h-32zM371 106c10 0 18 4 23 10v-8h17v67h-17v-8c-5 6-13 10-23 10-20 0-33-15-33-35s13-36 33-36zm4 16c-11 0-19 8-19 20 0 11 8 19 19 19s19-8 19-19c0-12-8-20-19-20zM428 81h18v94h-18zM464 108h18v67h-18zM473 81a10 10 0 1 1 0 20 10 10 0 1 1 0-20zM500 81h18v94h-18zM569 106c22 0 38 15 38 36 0 20-16 35-38 35s-38-15-38-35c0-21 16-36 38-36zm0 16c-12 0-20 8-20 20 0 11 8 19 20 19s20-8 20-19c0-12-8-20-20-20z"/>
+</svg>

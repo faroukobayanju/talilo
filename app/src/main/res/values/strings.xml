@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Talilo</string>
+    <string name="microphone_channel">Microphone sessions</string>
+    <string name="microphone_notification">The microphone session is active.</string>
+    <string name="start_listening">Start listening</string>
+    <string name="stop_listening">Stop listening</string>
+    <string name="open_settings">Open settings</string>
+    <string name="status_idle">Microphone off</string>
+    <string name="status_starting">Starting the microphone…</string>
+    <string name="status_listening">Microphone on</string>
+    <string name="status_stopping">Stopping the microphone…</string>
+    <string name="status_start_failed">Couldn’t start listening. Try again with the app open.</string>
+    <string name="status_microphone_unavailable">Microphone unavailable. Turn on microphone access and close any app using the microphone, then try again.</string>
+    <string name="status_microphone_permission">Allow microphone access in app settings, then try again.</string>
+    <string name="status_notification_permission">Enable notifications in settings to use Stop from another app.</string>
+</resources>

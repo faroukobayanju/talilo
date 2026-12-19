@@ -3,20 +3,21 @@ package com.kilolo.app
 import android.media.AudioAttributes
 import android.media.MediaDataSource
 import android.media.MediaPlayer
-import android.media.ToneGenerator
-import android.media.AudioManager
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.PI
+import kotlin.math.sin
 
 internal class VoiceBridge {
     suspend fun ready(): Boolean =
@@ -36,7 +37,8 @@ internal class VoiceBridge {
         limit: Int
     ): ByteArray = suspendCancellableCoroutine { continuation ->
         check(BuildConfig.DEBUG)
-        val connection = URL("http://127.0.0.1:8765$route").openConnection() as HttpURLConnection
+        val connection = URL("http://127.0.0.1:8765$route")
+            .openConnection(Proxy.NO_PROXY) as HttpURLConnection
         continuation.invokeOnCancellation { connection.disconnect() }
         executor.execute {
             try {
@@ -102,57 +104,70 @@ internal class VoiceBridge {
 }
 
 internal object VoicePlayback {
-    suspend fun cue() {
-        val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 70)
-        try {
-            check(tone.startTone(ToneGenerator.TONE_PROP_BEEP, 160))
-            delay(320)
-        } finally {
-            tone.release()
+    private val cueAudio by lazy {
+        val rate = MicrophoneCapture.SAMPLE_RATE_HZ
+        val duration = rate * 160 / 1000
+        val ramp = rate * 8 / 1000
+        val samples = ShortArray(duration) { index ->
+            val gain = minOf(index, duration - 1 - index, ramp).toDouble() / ramp
+            (sin(index * 2 * PI * 880 / rate) * gain * 10_000).toInt().toShort()
         }
+        VoiceBridge.wave(samples)
     }
 
-    suspend fun play(bytes: ByteArray) = suspendCancellableCoroutine<Unit> { continuation ->
-        val player = MediaPlayer()
-        fun finish(failure: Throwable?) {
-            player.release()
-            if (failure == null) continuation.resume(Unit) else continuation.resumeWithException(failure)
-        }
-        continuation.invokeOnCancellation { player.release() }
-        try {
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            player.setDataSource(object : MediaDataSource() {
-                override fun getSize() = bytes.size.toLong()
-                override fun close() = Unit
+    suspend fun cue() = play(cueAudio, AudioAttributes.CONTENT_TYPE_SONIFICATION)
 
-                override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-                    if (position >= bytes.size) return -1
-                    val start = position.toInt()
-                    val count = minOf(size, bytes.size - start)
-                    bytes.copyInto(buffer, offset, start, start + count)
-                    return count
-                }
-            })
-            player.setOnPreparedListener {
-                try {
-                    it.start()
-                } catch (failure: IllegalStateException) {
-                    finish(failure)
-                }
+    suspend fun play(bytes: ByteArray, contentType: Int = AudioAttributes.CONTENT_TYPE_SPEECH) =
+        suspendCancellableCoroutine<Unit> { continuation ->
+            val player = MediaPlayer()
+            val released = AtomicBoolean()
+            fun releasePlayer(): Boolean {
+                if (!released.compareAndSet(false, true)) return false
+                player.release()
+                return true
             }
-            player.setOnCompletionListener { finish(null) }
-            player.setOnErrorListener { _, _, _ ->
-                finish(IOException("Voice playback unavailable"))
-                true
+
+            fun finish(failure: Throwable?) {
+                if (!releasePlayer()) return
+                if (failure == null) continuation.resume(Unit) else continuation.resumeWithException(failure)
             }
-            player.prepareAsync()
-        } catch (failure: Exception) {
-            finish(failure)
+            continuation.invokeOnCancellation { releasePlayer() }
+            if (!continuation.isActive) return@suspendCancellableCoroutine
+            try {
+                player.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(contentType)
+                        .build()
+                )
+                player.setDataSource(object : MediaDataSource() {
+                    override fun getSize() = bytes.size.toLong()
+                    override fun close() = Unit
+
+                    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+                        if (position >= bytes.size) return -1
+                        val start = position.toInt()
+                        val count = minOf(size, bytes.size - start)
+                        bytes.copyInto(buffer, offset, start, start + count)
+                        return count
+                    }
+                })
+                player.setOnPreparedListener {
+                    if (!continuation.isActive) return@setOnPreparedListener
+                    try {
+                        it.start()
+                    } catch (failure: IllegalStateException) {
+                        finish(failure)
+                    }
+                }
+                player.setOnCompletionListener { finish(null) }
+                player.setOnErrorListener { _, _, _ ->
+                    finish(IOException("Voice playback unavailable"))
+                    true
+                }
+                player.prepareAsync()
+            } catch (failure: Exception) {
+                finish(failure)
+            }
         }
-    }
 }

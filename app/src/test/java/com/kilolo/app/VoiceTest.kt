@@ -39,6 +39,26 @@ class VoiceTest {
     }
 
     @Test
+    fun declinesUnsupportedCurrenciesAndMixedScaleAmounts() {
+        val amount = LedgerResult.PaymentNotFound(500_050L)
+        assertEquals(amount, VoiceIntent.resolve("Did the 5,000.50 naira payment arrive?"))
+        assertEquals(amount, VoiceIntent.resolve("Ṣé owó náírà 5,000.50 wọlé?"))
+        assertNull(VoiceIntent.resolve("Did the $8,000 payment arrive?"))
+        assertNull(VoiceIntent.resolve("Did the 8,000 USD transfer arrive?"))
+        assertNull(VoiceIntent.resolve("Did the ₦8 thousand payment arrive?"))
+        assertNull(VoiceIntent.resolve("Ṣé owó ẹgbẹ̀rún 8 wọlé?"))
+        assertNull(VoiceIntent.resolve("Did the -8,000 payment arrive?"))
+    }
+
+    @Test
+    fun declinesQualifiedRequestsWithoutReturningAnotherAccountsResults() {
+        assertNull(VoiceIntent.resolve("Did the ₦8,000 payment arrive in Demo account B?"))
+        assertNull(VoiceIntent.resolve("Did the savings ₦8,000 payment arrive?"))
+        assertNull(VoiceIntent.resolve("Ṣé owó ẹgbẹ̀rún mẹ́jọ wọlé sí àpamọ́ B?"))
+        assertNull(VoiceIntent.resolve("How much came in today to Demo account B?"))
+    }
+
+    @Test
     fun isolatesBoundedAudioAcrossPartialReads() {
         val results = mutableListOf<Utterance>()
         val wake = UtteranceSegmenter.wake()

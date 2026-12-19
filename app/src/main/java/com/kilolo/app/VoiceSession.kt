@@ -16,7 +16,14 @@ import kotlinx.coroutines.withTimeout
 internal enum class VoicePhase {
     OFF, DISABLED, NEEDS_ENROLLMENT, ENROLLING, ENROLLED, ENROLL_RETRY, ENROLL_SAVE_FAILED,
     CONNECTING, BRIDGE_UNAVAILABLE, PROVIDER_KEY_MISSING, ARMED, CUE, COMMAND, PROCESSING,
-    SPEAKING, FAILED
+    SPEAKING, FAILED;
+
+    val keepStatusAfterStop: Boolean
+        get() = when (this) {
+            NEEDS_ENROLLMENT, ENROLLED, ENROLL_RETRY, ENROLL_SAVE_FAILED,
+            BRIDGE_UNAVAILABLE, PROVIDER_KEY_MISSING, FAILED -> true
+            else -> false
+        }
 }
 
 internal data class VoiceStatus(val phase: VoicePhase, val enrollmentIndex: Int = 0)
@@ -27,7 +34,7 @@ internal class VoiceSession(
     private val enrolling: Boolean,
     private val status: MutableStateFlow<VoiceStatus>,
     private val answer: MutableStateFlow<VoiceAnswer?>,
-    private val finishEnrollment: () -> Unit
+    private val stopCapture: () -> Unit
 ) {
     private val storage = WakeEnrollment(context)
     private val bridge = VoiceBridge()
@@ -55,17 +62,21 @@ internal class VoiceSession(
         }
         profile = storage.load()
         if (profile == null) {
-            transition(VoicePhase.NEEDS_ENROLLMENT)
+            stopWithStatus(VoicePhase.NEEDS_ENROLLMENT)
             return
         }
         transition(VoicePhase.CONNECTING)
         scope.launch {
             try {
-                transition(if (bridge.ready()) VoicePhase.ARMED else VoicePhase.PROVIDER_KEY_MISSING)
+                if (bridge.ready()) {
+                    transition(VoicePhase.ARMED)
+                } else {
+                    stopWithStatus(VoicePhase.PROVIDER_KEY_MISSING)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                transition(VoicePhase.BRIDGE_UNAVAILABLE)
+                stopWithStatus(VoicePhase.BRIDGE_UNAVAILABLE)
             }
         }
     }
@@ -73,7 +84,7 @@ internal class VoiceSession(
     fun close() {
         synchronized(stateLock) {
             closed = true
-            if (phase !in listOf(VoicePhase.ENROLLED, VoicePhase.ENROLL_RETRY, VoicePhase.ENROLL_SAVE_FAILED)) {
+            if (!phase.keepStatusAfterStop) {
                 status.value = VoiceStatus(if (BuildConfig.DEBUG) VoicePhase.OFF else VoicePhase.DISABLED)
             }
             phase = VoicePhase.OFF
@@ -90,6 +101,8 @@ internal class VoiceSession(
                 VoicePhase.COMMAND -> UtteranceSegmenter.command()
                 else -> null
             }
+            // Drop the frame that can overlap cue completion. No earlier frames reach the command.
+            if (current == VoicePhase.COMMAND) return
         }
         if (current == VoicePhase.ENROLLING && SystemClock.elapsedRealtime() < nextEnrollmentTime) return
         activeSegmenter?.accept(samples, count) { utterance ->
@@ -128,18 +141,20 @@ internal class VoiceSession(
                 storage.store(candidate) -> VoicePhase.ENROLLED
                 else -> VoicePhase.ENROLL_SAVE_FAILED
             }
-            if (transition(result)) finishEnrollment()
+            stopWithStatus(result)
         }
     }
 
     private suspend fun cue() {
         try {
-            VoicePlayback.cue()
+            withTimeout(3_000) { VoicePlayback.cue() }
             transition(VoicePhase.COMMAND)
+        } catch (_: TimeoutCancellationException) {
+            stopWithStatus(VoicePhase.FAILED)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            transition(VoicePhase.FAILED)
+            stopWithStatus(VoicePhase.FAILED)
         }
     }
 
@@ -154,12 +169,16 @@ internal class VoiceSession(
             delay(250)
             transition(VoicePhase.ARMED)
         } catch (_: TimeoutCancellationException) {
-            transition(VoicePhase.FAILED)
+            stopWithStatus(VoicePhase.FAILED)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            transition(VoicePhase.FAILED)
+            stopWithStatus(VoicePhase.FAILED)
         }
+    }
+
+    private fun stopWithStatus(next: VoicePhase) {
+        if (transition(next)) stopCapture()
     }
 
     private fun transition(next: VoicePhase, step: Int = 0): Boolean = synchronized(stateLock) {

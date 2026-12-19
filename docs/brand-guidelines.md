@@ -4,7 +4,7 @@ The brand is for traders who need to check a payment while serving a customer. T
 
 ## Voice
 
-Lead with what happened. Say the amount, account, and time for an identified payment. For a daily total, state the amount and the period. Ask one short question if several payments match. When a payment is missing, identify the scope checked. Have a fluent Yoruba speaker review phrasing and spoken amounts.
+Lead with what happened. Say the amount, account, and time for an identified payment. For a daily total, state the amount and the period. If several payments match, say you cannot confirm a single match and show the candidates in Talilo. When a payment is missing, identify the scope checked. Have a fluent Yoruba speaker review phrasing and spoken amounts.
 
 ## Visual direction
 

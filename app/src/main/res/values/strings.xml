@@ -38,7 +38,7 @@
     <string name="preview_payment_question">Did %1$s arrive?</string>
     <string name="preview_total_question">How much came in on the demo date?</string>
     <string name="payment_found">Payment found</string>
-    <string name="payment_ambiguous">Which payment do you mean?</string>
+    <string name="payment_ambiguous">Multiple matching payments</string>
     <string name="payment_not_found">No matching payment</string>
     <string name="payment_account_and_time">%1$s · %2$s</string>
     <string name="daily_receipts">Demo-day total</string>

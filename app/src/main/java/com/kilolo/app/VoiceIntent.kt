@@ -5,16 +5,24 @@ import java.text.Normalizer
 
 internal object VoiceIntent {
     private val accents = Regex("\\p{M}+")
-    private val punctuation = Regex("[^a-z0-9₦., ]+")
     private val spaces = Regex("\\s+")
-    private val number = Regex("(?<![a-z0-9.,])\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?(?![a-z0-9]|[.,]\\d)")
-    private val date = Regex("\\b(l?oni+|today)\\b")
-    private val total = Regex("\\b(bawo ni iye|elo|iye melo|how much|total)\\b")
-    private val received = Regex("\\b(wole|wo le|wo ile|gba|de|came in|arrive[d]?|receive[d]?)\\b")
-    private val payment = Regex("\\b(owo|isanwo|payment|transfer)\\b")
-    private val unsupported = Regex("\\b(ana|ola|yesterday|tomorrow|week|month|balance|send|ranse|san|outgoing|ko|never)\\b")
+    private val questionPunctuation = Regex("[?!.]$")
+    private val number = Regex("(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\\.[0-9]{1,2})?")
+    private val receiptsYoruba = "(?:wole|wo le|wo ile|de)"
+    private val receiptsEnglish = "(?:come in|arrive|arrived|received|come through)"
+    private val paymentYoruba = Regex(
+        "(?:se )?(?:owo|isanwo) (.+?) (?:ti )?$receiptsYoruba"
+    )
+    private val paymentEnglish = Regex(
+        "(?:did (?:the )?|has (?:the )?)(.+?) (?:payment|transfer) $receiptsEnglish"
+    )
     private val demoPayment = Regex(
-        "se (owo|isanwo) naa (ti )?(wole|wo le|de)|did the (payment|transfer) (come in|arrive)"
+        "(?:se )?(?:owo|isanwo) naa (?:ti )?$receiptsYoruba|" +
+            "(?:did|has) the (?:payment|transfer) $receiptsEnglish"
+    )
+    private val dailyTotal = Regex(
+        "(?:elo|iye melo|bawo ni iye)(?: ni)?(?: o)? (?:$receiptsYoruba|gba) (?:loni+|oni+)|" +
+            "how much (?:came in|arrived|was received) today"
     )
     private val knownAmounts = mapOf(
         "egberun mejo" to 800_000L,
@@ -26,32 +34,37 @@ internal object VoiceIntent {
     fun resolve(transcript: String): LedgerResult? {
         val text = Normalizer.normalize(transcript.lowercase(), Normalizer.Form.NFD)
             .replace(accents, "")
-            .replace(punctuation, " ")
             .replace(spaces, " ")
             .trim()
-        if (unsupported.containsMatchIn(text)) return null
-        val amounts = number.findAll(text).map { it.value.replace(",", "") }.toList()
-        val words = knownAmounts.filterKeys { Regex("\\b${it}\\b").containsMatchIn(text) }.values
-        if (total.containsMatchIn(text) && date.containsMatchIn(text) &&
-            received.containsMatchIn(text) && amounts.isEmpty() && words.isEmpty()
-        ) {
+            .replace(questionPunctuation, "")
+            .trimEnd()
+        if (dailyTotal.matches(text)) {
             return dailyReceipts(DemoLedger.transactions, DemoLedger.snapshotTime)
         }
-        if (!received.containsMatchIn(text) || !payment.containsMatchIn(text) ||
-            total.containsMatchIn(text) || amounts.size + words.size > 1
-        ) return null
-        val amount = when {
-            amounts.isNotEmpty() -> runCatching {
-                BigDecimal(amounts.single()).movePointRight(2).longValueExact()
-            }.getOrNull() ?: return null
-            words.isNotEmpty() -> words.single()
-            else -> {
-                // The two unqualified rehearsal requests refer to the demo payment.
-                if (!demoPayment.matches(text.trimEnd('.', ','))) return null
-                DemoLedger.paymentAmountKobo
-            }
+
+        val amount = if (demoPayment.matches(text)) {
+            // Unqualified requests for "the payment" refer to the demo payment.
+            DemoLedger.paymentAmountKobo
+        } else {
+            val request = paymentYoruba.matchEntire(text) ?: paymentEnglish.matchEntire(text)
+                ?: return null
+            parseNaira(request.groupValues[1]) ?: return null
         }
         return if (amount > 0) lookupIncoming(amount, DemoLedger.transactions) else null
+    }
+
+    private fun parseNaira(phrase: String): Long? {
+        val amount = when {
+            phrase.startsWith("₦") -> phrase.removePrefix("₦").trimStart()
+            phrase.startsWith("naira ") -> phrase.removePrefix("naira ")
+            phrase.endsWith(" naira") -> phrase.removeSuffix(" naira")
+            else -> phrase
+        }
+        knownAmounts[amount]?.let { return it }
+        if (!number.matches(amount)) return null
+        return runCatching {
+            BigDecimal(amount.replace(",", "")).movePointRight(2).longValueExact()
+        }.getOrNull()
     }
 
     fun reply(result: LedgerResult?): String = when (result) {
@@ -62,7 +75,8 @@ internal object VoiceIntent {
             val account = transaction.account.substringAfterLast(' ')
             "Owó ${naira(transaction.amountKobo)} wọlé sí àpamọ́ àpẹẹrẹ $account ní aago ${time.hour}:$minute, ní àkókò Èkó."
         }
-        is LedgerResult.PaymentAmbiguous -> "Mo rí owó ${naira(result.amountKobo)} ju ẹyọ kan lọ. Èwo ni ẹ ń béèrè?"
+        is LedgerResult.PaymentAmbiguous ->
+            "Mi ò lè fìdí ìsanwó kan ṣoṣo múlẹ̀. Ẹ wo àwọn ìsanwó tó bá iye náà mu nínú Talilo."
         is LedgerResult.PaymentNotFound -> "Mi ò rí owó ${naira(result.amountKobo)} nínú àwọn àpamọ́ àpẹẹrẹ."
         is LedgerResult.DailyReceipts -> "Owó ${naira(result.amountKobo)} ló wọlé ní ọjọ́ àpẹẹrẹ."
         null -> "Ẹ jọ̀wọ́, ẹ tún ìbéèrè yín sọ."
